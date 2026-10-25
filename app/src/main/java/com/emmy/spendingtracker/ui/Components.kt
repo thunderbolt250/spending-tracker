@@ -116,9 +116,9 @@ fun AccountCard(
             .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(28.dp))
     ) {
         // Decorative circles like the original design
-        Box(Modifier.size(180.dp).offset(x = 220.dp, y = (-50).dp).clip(CircleShape).background(c.copy(alpha = 0.06f)))
-        Box(Modifier.size(120.dp).offset(x = 250.dp, y = 150.dp).clip(CircleShape).background(c.copy(alpha = 0.05f)))
-        Column(Modifier.padding(24.dp)) {
+        Box(Modifier.align(Alignment.TopEnd).offset(x = 80.dp, y = (-50).dp).size(180.dp).clip(CircleShape).background(c.copy(alpha = 0.06f)))
+        Box(Modifier.align(Alignment.TopEnd).offset(x = 50.dp, y = 150.dp).size(120.dp).clip(CircleShape).background(c.copy(alpha = 0.05f)))
+        Column(Modifier.padding(20.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(account.name, color = c, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 trailing?.invoke()

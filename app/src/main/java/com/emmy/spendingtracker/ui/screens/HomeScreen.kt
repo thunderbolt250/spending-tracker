@@ -138,7 +138,7 @@ fun HomeScreen(vm: MainViewModel, onOpenTx: (Long) -> Unit, onAdd: () -> Unit, o
                         val lastSmsBalance = if (acc.id == Defaults.ACC_MOMO)
                             accTx.firstOrNull { it.balanceAfter != null }?.balanceAfter else null
                         AccountCard(
-                            acc, accTx.totals(), Modifier.width(320.dp),
+                            acc, accTx.totals(), Modifier.fillParentMaxWidth(),
                             footnote = lastSmsBalance?.let { "MoMo balance (last SMS): ${Fmt.money(it)}" }
                         )
                     }
