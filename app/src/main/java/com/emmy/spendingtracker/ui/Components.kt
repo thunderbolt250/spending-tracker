@@ -22,14 +22,20 @@ import androidx.compose.material.icons.automirrored.filled.CallReceived
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.emmy.spendingtracker.data.AccountEntity
@@ -123,7 +129,7 @@ fun AccountCard(
             }
             Spacer(Modifier.height(12.dp))
             Text("Balance", color = c.copy(alpha = 0.75f), fontSize = 14.sp)
-            Text(Fmt.money(totals.net), color = c, fontSize = 36.sp, fontWeight = FontWeight.Bold)
+            FitText(Fmt.money(totals.net), 36.sp, color = c, fontWeight = FontWeight.Bold)
             if (footnote != null) Text(footnote, color = c.copy(alpha = 0.75f), fontSize = 12.sp)
             Spacer(Modifier.height(16.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -153,7 +159,7 @@ private fun MiniStat(label: String, value: Long, income: Boolean, content: Color
         Spacer(Modifier.width(8.dp))
         Column {
             Text(label, color = content.copy(alpha = 0.75f), fontSize = 12.sp)
-            Text(Fmt.money(value), color = content, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            FitText(Fmt.money(value), 14.sp, color = content, fontWeight = FontWeight.SemiBold)
         }
     }
 }
@@ -188,7 +194,7 @@ fun SummaryBox(label: String, value: Long, income: Boolean, modifier: Modifier =
     ) {
         Text((if (income) "↑ " else "↓ ") + label, color = AppColors.Muted, fontSize = 14.sp)
         Spacer(Modifier.height(6.dp))
-        Text(Fmt.money(value), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        FitText(Fmt.money(value), 22.sp, color = Color.White, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -198,5 +204,23 @@ fun Badge(text: String, color: Color) {
         text, color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
         modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(color.copy(alpha = 0.14f))
             .padding(horizontal = 8.dp, vertical = 3.dp)
+    )
+}
+
+/** Single-line text that shrinks its font until it fits, instead of cutting digits off. */
+@Composable
+fun FitText(
+    text: String,
+    fontSize: TextUnit,
+    modifier: Modifier = Modifier,
+    color: Color = Color.Unspecified,
+    fontWeight: FontWeight? = null,
+) {
+    var size by remember(text, fontSize) { mutableStateOf(fontSize) }
+    var fits by remember(text, fontSize) { mutableStateOf(false) }
+    Text(
+        text, modifier.drawWithContent { if (fits) drawContent() },
+        color = color, fontSize = size, fontWeight = fontWeight, maxLines = 1, softWrap = false,
+        onTextLayout = { r -> if (r.didOverflowWidth && size.value > 8f) size *= 0.9f else fits = true }
     )
 }

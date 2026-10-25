@@ -53,6 +53,7 @@ import com.emmy.spendingtracker.data.isIncome
 import com.emmy.spendingtracker.data.total
 import com.emmy.spendingtracker.ui.Badge
 import com.emmy.spendingtracker.ui.CategoryBadge
+import com.emmy.spendingtracker.ui.FitText
 import com.emmy.spendingtracker.ui.MainViewModel
 import com.emmy.spendingtracker.ui.PillToggle
 import com.emmy.spendingtracker.ui.SummaryBox
@@ -125,7 +126,7 @@ fun ReportsScreen(vm: MainViewModel, onMenu: () -> Unit, onOpenTx: (Long) -> Uni
                     Text("Net Balance", fontSize = 20.sp, fontWeight = FontWeight.Medium)
                     Text("Monthly financial position", color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp)
                     Spacer(Modifier.height(10.dp))
-                    Text(Fmt.money(t.net), fontSize = 40.sp, fontWeight = FontWeight.Bold)
+                    FitText(Fmt.money(t.net), 40.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Badge(if (t.net >= 0) "● Surplus" else "● Deficit", Color.White)
@@ -224,7 +225,7 @@ private fun Tile(label: String, value: String, modifier: Modifier) {
             .border(1.dp, AppColors.Border, RoundedCornerShape(20.dp)).padding(vertical = 16.dp, horizontal = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(value, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        FitText(value, 20.sp, fontWeight = FontWeight.Bold)
         Text(label, color = AppColors.Muted, fontSize = 12.sp, maxLines = 1)
     }
 }

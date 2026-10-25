@@ -51,6 +51,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.emmy.spendingtracker.data.AccountEntity
 import com.emmy.spendingtracker.data.Defaults
 import com.emmy.spendingtracker.ui.AccountCard
+import com.emmy.spendingtracker.ui.FitText
 import com.emmy.spendingtracker.ui.MainViewModel
 import com.emmy.spendingtracker.ui.PillToggle
 import com.emmy.spendingtracker.ui.theme.AppColors
@@ -215,6 +216,6 @@ private fun ChoiceRow(label: String, selected: Boolean, color: Color = Color.Uns
 private fun Stat(label: String, value: String, color: Color, modifier: Modifier) {
     Column(modifier) {
         Text(label, color = color, fontSize = 13.sp)
-        Text(value, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1)
+        FitText(value, 15.sp, fontWeight = FontWeight.Bold)
     }
 }
