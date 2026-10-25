@@ -85,7 +85,7 @@ fun TransactionEditScreen(vm: MainViewModel, id: Long, onBack: () -> Unit) {
     var title by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
     var categoryId by remember { mutableStateOf<Long?>(null) }
-    var accountId by remember { mutableStateOf(Defaults.ACC_CASH) }
+    var accountId by remember { mutableStateOf(Defaults.ACC_MOMO) }
     var time by remember { mutableStateOf(System.currentTimeMillis()) }
     var showDate by remember { mutableStateOf(false) }
     var showTime by remember { mutableStateOf(false) }
@@ -143,7 +143,7 @@ fun TransactionEditScreen(vm: MainViewModel, id: Long, onBack: () -> Unit) {
             Spacer(Modifier.height(16.dp))
             OutlinedTextField(
                 value = amount, onValueChange = { v -> amount = v.filter { it.isDigit() }; error = null },
-                label = { Text("Amount (FRw)") }, singleLine = true, isError = error != null,
+                label = { Text("Amount (Frw)") }, singleLine = true, isError = error != null,
                 supportingText = error?.let { { Text(it) } },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 textStyle = androidx.compose.ui.text.TextStyle(fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Color.White),

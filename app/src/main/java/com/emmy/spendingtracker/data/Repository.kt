@@ -32,8 +32,14 @@ class Repository(private val db: AppDatabase) {
         if (a.id == 0L) db.accounts().insert(a) else db.accounts().update(a)
     }
 
-    suspend fun deleteAccount(a: AccountEntity) = db.withTransaction {
-        db.transactions().moveAccount(a.id, Defaults.ACC_CASH)
+    /** Deletes [a]; its records move to [moveTo], or are deleted along with it when null. */
+    suspend fun deleteAccount(a: AccountEntity, moveTo: Long?) = db.withTransaction {
+        if (moveTo != null) {
+            db.transactions().moveAccount(a.id, moveTo)
+        } else {
+            db.transactions().hardDeleteByAccount(a.id)
+            db.transactions().softDeleteByAccount(a.id)
+        }
         db.accounts().delete(a)
     }
 }

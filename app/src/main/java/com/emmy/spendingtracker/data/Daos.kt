@@ -37,6 +37,13 @@ interface TransactionDao {
 
     @Query("UPDATE transactions SET accountId = :to WHERE accountId = :from")
     suspend fun moveAccount(from: Long, to: Long)
+
+    @Query("DELETE FROM transactions WHERE accountId = :accountId AND smsKey IS NULL")
+    suspend fun hardDeleteByAccount(accountId: Long)
+
+    /** SMS records are only soft-deleted so a re-scan of the inbox doesn't bring them back. */
+    @Query("UPDATE transactions SET isDeleted = 1 WHERE accountId = :accountId AND smsKey IS NOT NULL")
+    suspend fun softDeleteByAccount(accountId: Long)
 }
 
 @Dao

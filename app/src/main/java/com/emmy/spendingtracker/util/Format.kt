@@ -17,9 +17,9 @@ object Fmt {
     private val monthFmt = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.US)
     private val shortMonthFmt = DateTimeFormatter.ofPattern("MMM yyyy", Locale.US)
 
-    fun money(v: Long): String = (if (v < 0) "-" else "") + "FRw" + nf.format(abs(v))
+    fun money(v: Long): String = (if (v < 0) "-" else "") + "Frw" + nf.format(abs(v))
     fun number(v: Long): String = nf.format(v)
-    fun signed(v: Long, income: Boolean) = (if (income) "+" else "-") + "FRw" + nf.format(abs(v))
+    fun signed(v: Long, income: Boolean) = (if (income) "+" else "-") + "Frw" + nf.format(abs(v))
 
     fun local(ms: Long): LocalDateTime = LocalDateTime.ofInstant(Instant.ofEpochMilli(ms), ZoneId.systemDefault())
     fun yearMonth(ms: Long): YearMonth = YearMonth.from(local(ms))

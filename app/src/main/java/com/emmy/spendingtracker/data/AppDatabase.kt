@@ -4,11 +4,12 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [TransactionEntity::class, CategoryEntity::class, AccountEntity::class],
-    version = 1,
+    version = 2,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -22,9 +23,21 @@ abstract class AppDatabase : RoomDatabase() {
         fun get(context: Context): AppDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "spending.db")
                 .addCallback(SeedCallback)
+                .addMigrations(MIGRATION_1_2)
                 .build()
                 .also { instance = it }
         }
+    }
+}
+
+/** v2: the Cash account was removed; its records move to MoMo. */
+private val MIGRATION_1_2 = object : Migration(1, 2) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "UPDATE transactions SET accountId = ? WHERE accountId = ?",
+            arrayOf<Any>(Defaults.ACC_MOMO, Defaults.ACC_CASH_REMOVED)
+        )
+        db.execSQL("DELETE FROM accounts WHERE id = ?", arrayOf<Any>(Defaults.ACC_CASH_REMOVED))
     }
 }
 

@@ -25,7 +25,7 @@ data class TransactionEntity(
     val fee: Long = 0,
     val type: String = TxType.EXPENSE,
     val categoryId: Long? = null,
-    val accountId: Long = Defaults.ACC_CASH,
+    val accountId: Long = Defaults.ACC_MOMO,
     val timestamp: Long = System.currentTimeMillis(),
     val note: String = "",
     val source: String = TxSource.MANUAL,
@@ -63,13 +63,13 @@ data class AccountEntity(
 )
 
 object Defaults {
-    const val ACC_CASH = 1L
+    /** Removed in DB v2; kept so the migration can move its records. */
+    const val ACC_CASH_REMOVED = 1L
     const val ACC_MOMO = 2L
     const val CAT_PAYMENTS = 1L
     const val CAT_TRANSFERS = 2L
 
     val accounts = listOf(
-        AccountEntity(ACC_CASH, "Cash", "wallet", 0, true),
         AccountEntity(ACC_MOMO, "MoMo", "phone", 1, true),
     )
 

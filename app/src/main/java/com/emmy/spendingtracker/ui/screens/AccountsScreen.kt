@@ -28,6 +28,7 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -39,6 +40,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -64,6 +66,7 @@ fun AccountsScreen(vm: MainViewModel, onMenu: () -> Unit, onAddTx: () -> Unit) {
     val accounts by vm.accounts.collectAsStateWithLifecycle()
     var range by remember { mutableIntStateOf(1) } // 0 this month, 1 all time
     var editing by remember { mutableStateOf<AccountEntity?>(null) }
+    var deleting by remember { mutableStateOf<AccountEntity?>(null) }
 
     val now = YearMonth.now()
     val scoped = if (range == 0) txs.filter { Fmt.yearMonth(it.timestamp) == now } else txs
@@ -124,8 +127,8 @@ fun AccountsScreen(vm: MainViewModel, onMenu: () -> Unit, onAddTx: () -> Unit) {
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                             DropdownMenuItem(text = { Text("Edit") }, onClick = { menu = false; editing = acc })
                             if (!acc.isSystem) DropdownMenuItem(
-                                text = { Text("Delete (moves records to Cash)", color = AppColors.Expense) },
-                                onClick = { menu = false; vm.deleteAccount(acc) }
+                                text = { Text("Delete", color = AppColors.Expense) },
+                                onClick = { menu = false; deleting = acc }
                             )
                         }
                     }
@@ -163,6 +166,48 @@ fun AccountsScreen(vm: MainViewModel, onMenu: () -> Unit, onAddTx: () -> Unit) {
             },
             dismissButton = { TextButton(onClick = { editing = null }) { Text("Cancel") } }
         )
+    }
+
+    deleting?.let { a ->
+        val count = txs.count { it.accountId == a.id }
+        val others = accounts.filter { it.id != a.id }
+        // null = delete the records along with the account
+        var moveTo by remember(a) { mutableStateOf(others.firstOrNull()?.id) }
+        AlertDialog(
+            onDismissRequest = { deleting = null },
+            title = { Text("Delete ${a.name}?") },
+            text = {
+                Column {
+                    if (count == 0) {
+                        Text("This account has no records.")
+                    } else {
+                        Text("It has $count record${if (count == 1) "" else "s"}. What should happen to ${if (count == 1) "it" else "them"}?")
+                        Spacer(Modifier.height(8.dp))
+                        others.forEach { o ->
+                            ChoiceRow("Move to ${o.name}", moveTo == o.id) { moveTo = o.id }
+                        }
+                        ChoiceRow("Delete them too", moveTo == null, AppColors.Expense) { moveTo = null }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { vm.deleteAccount(a, if (count == 0) null else moveTo); deleting = null }) {
+                    Text("Delete", color = AppColors.Expense)
+                }
+            },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } }
+        )
+    }
+}
+
+@Composable
+private fun ChoiceRow(label: String, selected: Boolean, color: Color = Color.Unspecified, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        RadioButton(selected, onClick)
+        Text(label, color = color)
     }
 }
 

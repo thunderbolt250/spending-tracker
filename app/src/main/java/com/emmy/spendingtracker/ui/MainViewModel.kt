@@ -75,7 +75,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun saveCategory(c: CategoryEntity) = viewModelScope.launch { repo.saveCategory(c) }
     fun deleteCategory(c: CategoryEntity) = viewModelScope.launch { repo.deleteCategory(c) }
     fun saveAccount(a: AccountEntity) = viewModelScope.launch { repo.saveAccount(a) }
-    fun deleteAccount(a: AccountEntity) = viewModelScope.launch { repo.deleteAccount(a) }
+    fun deleteAccount(a: AccountEntity, moveTo: Long?) = viewModelScope.launch { repo.deleteAccount(a, moveTo) }
 
     companion object {
         const val DAY = 24L * 60 * 60 * 1000
