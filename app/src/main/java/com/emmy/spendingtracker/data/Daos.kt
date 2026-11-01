@@ -13,8 +13,27 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions WHERE isDeleted = 0 ORDER BY timestamp DESC")
     fun observeAll(): Flow<List<TransactionEntity>>
 
+    @Query("SELECT * FROM transactions WHERE isDeleted = 0 ORDER BY timestamp DESC")
+    suspend fun getAll(): List<TransactionEntity>
+
     @Query("SELECT * FROM transactions WHERE id = :id")
     suspend fun getById(id: Long): TransactionEntity?
+
+    /** SMS income for [accountId] since [since] that hasn't reached the Google Sheet yet, oldest first. */
+    @Query(
+        "SELECT * FROM transactions WHERE isDeleted = 0 AND type = 'INCOME' AND smsKey IS NOT NULL " +
+            "AND sheetSynced = 0 AND accountId = :accountId AND timestamp >= :since ORDER BY timestamp ASC LIMIT :limit"
+    )
+    suspend fun pendingForSheet(accountId: Long, since: Long, limit: Int): List<TransactionEntity>
+
+    @Query(
+        "SELECT COUNT(*) FROM transactions WHERE isDeleted = 0 AND type = 'INCOME' AND smsKey IS NOT NULL " +
+            "AND sheetSynced = 0 AND accountId = :accountId AND timestamp >= :since"
+    )
+    suspend fun countPendingForSheet(accountId: Long, since: Long): Int
+
+    @Query("UPDATE transactions SET sheetSynced = 1 WHERE id IN (:ids)")
+    suspend fun markSheetSynced(ids: List<Long>)
 
     @Insert
     suspend fun insert(t: TransactionEntity): Long
@@ -51,6 +70,12 @@ interface CategoryDao {
     @Query("SELECT * FROM categories ORDER BY id")
     fun observeAll(): Flow<List<CategoryEntity>>
 
+    @Query("SELECT * FROM categories ORDER BY id")
+    suspend fun getAll(): List<CategoryEntity>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM categories WHERE id = :id)")
+    suspend fun exists(id: Long): Boolean
+
     @Insert
     suspend fun insert(c: CategoryEntity): Long
 
@@ -65,6 +90,9 @@ interface CategoryDao {
 interface AccountDao {
     @Query("SELECT * FROM accounts ORDER BY id")
     fun observeAll(): Flow<List<AccountEntity>>
+
+    @Query("SELECT * FROM accounts ORDER BY id")
+    suspend fun getAll(): List<AccountEntity>
 
     @Insert
     suspend fun insert(a: AccountEntity): Long

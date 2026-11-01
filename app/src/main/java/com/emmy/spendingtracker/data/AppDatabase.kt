@@ -9,7 +9,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [TransactionEntity::class, CategoryEntity::class, AccountEntity::class],
-    version = 2,
+    version = 4,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -23,7 +23,7 @@ abstract class AppDatabase : RoomDatabase() {
         fun get(context: Context): AppDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "spending.db")
                 .addCallback(SeedCallback)
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                 .build()
                 .also { instance = it }
         }
@@ -38,6 +38,20 @@ private val MIGRATION_1_2 = object : Migration(1, 2) {
             arrayOf<Any>(Defaults.ACC_MOMO, Defaults.ACC_CASH_REMOVED)
         )
         db.execSQL("DELETE FROM accounts WHERE id = ?", arrayOf<Any>(Defaults.ACC_CASH_REMOVED))
+    }
+}
+
+/** v3: accounts can be linked to a SIM. Existing accounts start as "None" (manual only). */
+private val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE accounts ADD COLUMN simSource TEXT NOT NULL DEFAULT '${SimSource.NONE}'")
+    }
+}
+
+/** v4: remembers which received payments were already sent to the Google Sheet. */
+private val MIGRATION_3_4 = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE transactions ADD COLUMN sheetSynced INTEGER NOT NULL DEFAULT 0")
     }
 }
 

@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -21,6 +23,8 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -34,6 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -49,7 +54,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.emmy.spendingtracker.data.AccountEntity
-import com.emmy.spendingtracker.data.Defaults
+import com.emmy.spendingtracker.data.SimSource
+import com.emmy.spendingtracker.data.simConflict
+import com.emmy.spendingtracker.sms.SimResolver
 import com.emmy.spendingtracker.ui.AccountCard
 import com.emmy.spendingtracker.ui.FitText
 import com.emmy.spendingtracker.ui.MainViewModel
@@ -58,7 +65,11 @@ import com.emmy.spendingtracker.ui.theme.AppColors
 import com.emmy.spendingtracker.ui.theme.cardStyles
 import com.emmy.spendingtracker.ui.totals
 import com.emmy.spendingtracker.util.Fmt
+import java.time.Instant
+import java.time.LocalDate
 import java.time.YearMonth
+import java.time.ZoneId
+import java.time.ZoneOffset
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -68,6 +79,9 @@ fun AccountsScreen(vm: MainViewModel, onMenu: () -> Unit, onAddTx: () -> Unit) {
     var range by remember { mutableIntStateOf(1) } // 0 this month, 1 all time
     var editing by remember { mutableStateOf<AccountEntity?>(null) }
     var deleting by remember { mutableStateOf<AccountEntity?>(null) }
+    var backfilling by remember { mutableStateOf<AccountEntity?>(null) }
+    // Re-read when accounts change so labels pick up a newly granted phone permission
+    val sims = remember(accounts) { vm.activeSims() }
 
     val now = YearMonth.now()
     val scoped = if (range == 0) txs.filter { Fmt.yearMonth(it.timestamp) == now } else txs
@@ -120,13 +134,18 @@ fun AccountsScreen(vm: MainViewModel, onMenu: () -> Unit, onAddTx: () -> Unit) {
                 var menu by remember { mutableStateOf(false) }
                 AccountCard(
                     acc, accTx.totals(), Modifier.fillMaxWidth(),
-                    footnote = if (acc.id == Defaults.ACC_MOMO) "Auto-filled from M-Money SMS" else null,
+                    footnote = if (acc.simSource != SimSource.NONE) "Auto-filled from ${simLabel(acc.simSource, sims)} M-Money SMS" else null,
                     trailing = {
                         IconButton(onClick = { menu = true }) {
                             Icon(Icons.Filled.MoreHoriz, "Options", tint = cardStyles[acc.style.mod(cardStyles.size)].content)
                         }
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                             DropdownMenuItem(text = { Text("Edit") }, onClick = { menu = false; editing = acc })
+                            if (acc.simSource != SimSource.NONE) DropdownMenuItem(
+                                text = { Text("Import past M-Money SMS…") },
+                                enabled = !vm.scanning,
+                                onClick = { menu = false; backfilling = acc }
+                            )
                             if (!acc.isSystem) DropdownMenuItem(
                                 text = { Text("Delete", color = AppColors.Expense) },
                                 onClick = { menu = false; deleting = acc }
@@ -141,11 +160,13 @@ fun AccountsScreen(vm: MainViewModel, onMenu: () -> Unit, onAddTx: () -> Unit) {
     editing?.let { a ->
         var name by remember(a) { mutableStateOf(a.name) }
         var style by remember(a) { mutableIntStateOf(a.style) }
+        var sim by remember(a) { mutableStateOf(a.simSource) }
+        var simError by remember(a) { mutableStateOf<String?>(null) }
         AlertDialog(
             onDismissRequest = { editing = null },
             title = { Text(if (a.id == 0L) "New account" else "Edit account") },
             text = {
-                Column {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
                     OutlinedTextField(name, { name = it.take(30) }, label = { Text("Name") }, singleLine = true)
                     Spacer(Modifier.height(12.dp))
                     Text("Card colour", color = AppColors.Muted)
@@ -160,10 +181,33 @@ fun AccountsScreen(vm: MainViewModel, onMenu: () -> Unit, onAddTx: () -> Unit) {
                             )
                         }
                     }
+                    Spacer(Modifier.height(12.dp))
+                    Text("M-Money SMS from", color = AppColors.Muted)
+                    if (!vm.hasPhonePermission()) {
+                        Text("Allow phone access in Settings so the app can tell which SIM a message came in on.", color = AppColors.Expense, fontSize = 12.sp)
+                    }
+                    SimSource.all.forEach { option ->
+                        val owner = accounts.simConflict(a, option)
+                        ChoiceRow(
+                            simLabel(option, sims) + (owner?.let { " · used by ${it.name}" } ?: ""),
+                            sim == option,
+                            if (owner != null) AppColors.Muted else Color.Unspecified
+                        ) {
+                            if (owner != null) {
+                                simError = "${simLabel(option, sims)} is already linked to ${owner.name}. Set that account to another SIM or None first."
+                            } else {
+                                sim = option; simError = null
+                            }
+                        }
+                    }
+                    simError?.let { Text(it, color = AppColors.Expense, fontSize = 12.sp) }
                 }
             },
             confirmButton = {
-                TextButton(enabled = name.isNotBlank(), onClick = { vm.saveAccount(a.copy(name = name.trim(), style = style)); editing = null }) { Text("Save") }
+                TextButton(
+                    enabled = name.isNotBlank() && accounts.simConflict(a, sim) == null,
+                    onClick = { vm.saveAccount(a.copy(name = name.trim(), style = style, simSource = sim)); editing = null }
+                ) { Text("Save") }
             },
             dismissButton = { TextButton(onClick = { editing = null }) { Text("Cancel") } }
         )
@@ -198,6 +242,44 @@ fun AccountsScreen(vm: MainViewModel, onMenu: () -> Unit, onAddTx: () -> Unit) {
             },
             dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } }
         )
+    }
+
+    backfilling?.let { a ->
+        // DatePicker works in UTC midnights
+        val state = rememberDatePickerState(
+            initialSelectedDateMillis = LocalDate.now().withDayOfMonth(1).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+        )
+        DatePickerDialog(
+            onDismissRequest = { backfilling = null },
+            confirmButton = {
+                TextButton(enabled = state.selectedDateMillis != null, onClick = {
+                    state.selectedDateMillis?.let { ms ->
+                        val day = Instant.ofEpochMilli(ms).atZone(ZoneOffset.UTC).toLocalDate()
+                        vm.backfill(a, day.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli())
+                    }
+                    backfilling = null
+                }) { Text("Import") }
+            },
+            dismissButton = { TextButton(onClick = { backfilling = null }) { Text("Cancel") } }
+        ) {
+            DatePicker(state, title = {
+                Text(
+                    "Import ${simLabel(a.simSource, sims)} M-Money SMS into ${a.name} from…",
+                    Modifier.padding(start = 24.dp, end = 12.dp, top = 16.dp)
+                )
+            })
+        }
+    }
+}
+
+/** "SIM 1 – MTN" when the carrier is known, else "SIM 1". */
+private fun simLabel(source: String, sims: List<SimResolver.Sim>): String {
+    fun slot(i: Int) = sims.firstOrNull { it.slot == i }?.label ?: SimResolver.slotName(i)
+    return when (source) {
+        SimSource.SIM1 -> slot(0)
+        SimSource.SIM2 -> slot(1)
+        SimSource.BOTH -> "Both SIMs"
+        else -> "None (manual only)"
     }
 }
 

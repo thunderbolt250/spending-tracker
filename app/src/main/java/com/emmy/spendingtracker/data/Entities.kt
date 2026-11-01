@@ -1,5 +1,6 @@
 package com.emmy.spendingtracker.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -36,6 +37,8 @@ data class TransactionEntity(
     val rawSms: String? = null,
     /** SMS records are soft-deleted so a re-scan of the inbox doesn't bring them back. */
     val isDeleted: Boolean = false,
+    /** Already sent to the Google Sheet; added in DB v4. */
+    @ColumnInfo(defaultValue = "0") val sheetSynced: Boolean = false,
 )
 
 /** What this transaction does to the balance (amount + any M-Money fee). */
@@ -53,6 +56,23 @@ data class CategoryEntity(
     val isSystem: Boolean = false,
 )
 
+/** Which SIM's M-Money SMS feed an account. Slot 0 = SIM 1, slot 1 = SIM 2. */
+object SimSource {
+    const val NONE = "NONE"
+    const val SIM1 = "SIM1"
+    const val SIM2 = "SIM2"
+    const val BOTH = "BOTH"
+
+    val all = listOf(SIM1, SIM2, BOTH, NONE)
+
+    fun slots(source: String): Set<Int> = when (source) {
+        SIM1 -> setOf(0)
+        SIM2 -> setOf(1)
+        BOTH -> setOf(0, 1)
+        else -> emptySet()
+    }
+}
+
 @Entity(tableName = "accounts")
 data class AccountEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -60,7 +80,20 @@ data class AccountEntity(
     val iconKey: String,
     val style: Int = 0,
     val isSystem: Boolean = false,
+    /** One of [SimSource]; added in DB v3. */
+    @ColumnInfo(defaultValue = SimSource.NONE) val simSource: String = SimSource.NONE,
 )
+
+val AccountEntity.simSlots: Set<Int> get() = SimSource.slots(simSource)
+
+/** The account whose SIM setting covers [slot], if any. */
+fun List<AccountEntity>.forSlot(slot: Int): AccountEntity? = firstOrNull { slot in it.simSlots }
+
+/** Another account already linked to one of the SIMs in [source], which blocks [account] from using it. */
+fun List<AccountEntity>.simConflict(account: AccountEntity, source: String): AccountEntity? {
+    val wanted = SimSource.slots(source)
+    return firstOrNull { it.id != account.id && it.simSlots.any { s -> s in wanted } }
+}
 
 object Defaults {
     /** Removed in DB v2; kept so the migration can move its records. */
@@ -68,6 +101,8 @@ object Defaults {
     const val ACC_MOMO = 2L
     const val CAT_PAYMENTS = 1L
     const val CAT_TRANSFERS = 2L
+    /** Default category for "You have received" M-Money SMS. */
+    const val CAT_OTHER_INCOME = 14L
 
     val accounts = listOf(
         AccountEntity(ACC_MOMO, "MoMo", "phone", 1, true),
@@ -87,6 +122,6 @@ object Defaults {
         CategoryEntity(11, "Other", TxType.EXPENSE, 0xFFAC8E68, "other"),
         CategoryEntity(12, "Salary", TxType.INCOME, 0xFF30D158, "salary"),
         CategoryEntity(13, "Allowance", TxType.INCOME, 0xFF40C8E0, "gift"),
-        CategoryEntity(14, "Other Income", TxType.INCOME, 0xFFFFD60A, "savings"),
+        CategoryEntity(CAT_OTHER_INCOME, "Other Income", TxType.INCOME, 0xFFFFD60A, "savings"),
     )
 }

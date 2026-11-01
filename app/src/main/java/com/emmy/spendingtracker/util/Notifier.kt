@@ -13,14 +13,15 @@ import androidx.core.content.ContextCompat
 import com.emmy.spendingtracker.MainActivity
 import com.emmy.spendingtracker.R
 import com.emmy.spendingtracker.data.TransactionEntity
+import com.emmy.spendingtracker.data.isIncome
 import com.emmy.spendingtracker.data.total
 
 object Notifier {
     private const val CHANNEL = "captures"
 
     fun createChannel(context: Context) {
-        val channel = NotificationChannel(CHANNEL, "Captured expenses", NotificationManager.IMPORTANCE_DEFAULT)
-        channel.description = "Shown when an M-Money payment is recorded automatically"
+        val channel = NotificationChannel(CHANNEL, "Captured transactions", NotificationManager.IMPORTANCE_DEFAULT)
+        channel.description = "Shown when an M-Money payment or received money is recorded automatically"
         context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
     }
 
@@ -35,7 +36,7 @@ object Notifier {
         )
         val n = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("Expense recorded: ${Fmt.money(tx.total)}")
+            .setContentTitle("${if (tx.isIncome) "Income" else "Expense"} recorded: ${Fmt.money(tx.total)}")
             .setContentText("${tx.title} • tap to review or change the category")
             .setContentIntent(open)
             .setAutoCancel(true)

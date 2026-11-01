@@ -17,7 +17,19 @@ class Repository(private val db: AppDatabase) {
     }
 
     /** @return true if this SMS was new and got recorded. */
-    suspend fun insertFromSms(t: TransactionEntity): Boolean = db.transactions().insertIgnore(t) != -1L
+    suspend fun insertFromSms(t: TransactionEntity): Boolean {
+        // The default category may have been deleted by the user.
+        val tx = if (t.categoryId != null && !db.categories().exists(t.categoryId)) t.copy(categoryId = null) else t
+        return db.transactions().insertIgnore(tx) != -1L
+    }
+
+    suspend fun getAccounts() = db.accounts().getAll()
+    suspend fun getCategories() = db.categories().getAll()
+    suspend fun getAllTransactions() = db.transactions().getAll()
+
+    suspend fun pendingForSheet(accountId: Long, since: Long, limit: Int) = db.transactions().pendingForSheet(accountId, since, limit)
+    suspend fun countPendingForSheet(accountId: Long, since: Long) = db.transactions().countPendingForSheet(accountId, since)
+    suspend fun markSheetSynced(ids: List<Long>) = db.transactions().markSheetSynced(ids)
 
     suspend fun saveCategory(c: CategoryEntity) {
         if (c.id == 0L) db.categories().insert(c) else db.categories().update(c)
@@ -28,8 +40,11 @@ class Repository(private val db: AppDatabase) {
         db.categories().delete(c)
     }
 
-    suspend fun saveAccount(a: AccountEntity) {
+    /** Saves [a] unless its SIM is already linked to another account; returns that account in that case. */
+    suspend fun saveAccount(a: AccountEntity): AccountEntity? = db.withTransaction {
+        db.accounts().getAll().simConflict(a, a.simSource)?.let { return@withTransaction it }
         if (a.id == 0L) db.accounts().insert(a) else db.accounts().update(a)
+        null
     }
 
     /** Deletes [a]; its records move to [moveTo], or are deleted along with it when null. */

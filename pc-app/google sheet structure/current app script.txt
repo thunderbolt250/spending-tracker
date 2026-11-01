@@ -1,0 +1,270 @@
+const EMAIL_SIGNATURE = `
+
+--
+<div dir="ltr" class="gmail_signature" data-smartmail="gmail_signature"><div dir="ltr"><div><font face="arial black, sans-serif"><font color="#000000"><b>Mwesigye Emmy</b></font><font color="#222222"> | MS IT'27</font></font></div><div style="color:rgb(34,34,34)"><font face="arial black, sans-serif">Treasury Minister&nbsp;</font></div><div style="color:rgb(34,34,34)"><p class="MsoNormal" style="background-image:initial;background-position:initial;background-repeat:initial"><span style="font-family:verdana,sans-serif"><b><span style="font-size:10pt;line-height:14.2667px;color:red">Carnegie Mellon University&nbsp;</span></b><b><span style="font-size:10pt;line-height:14.2667px;color:rgb(127,127,127)">Africa</span></b><br></span></p><p class="MsoNormal" style="background-image:initial;background-position:initial;background-repeat:initial"><b style="font-family:verdana,sans-serif"><span style="font-size:10pt;line-height:14.2667px;color:rgb(58,58,58)">Regional ICT Center of Excellence Bldg</span></b></p><p class="MsoNormal" style="background-image:initial;background-position:initial;background-repeat:initial"><span style="font-size:10pt;line-height:14.2667px;color:rgb(58,58,58);font-family:verdana,sans-serif">Plot No A8, Kigali Special Economic Zone Phase II Kigali Rwanda</span></p><p class="MsoNormal" style="background-image:initial;background-position:initial;background-repeat:initial"><span style="font-size:10pt;line-height:14.2667px;font-family:verdana,sans-serif">Phone: +250 78 6879 213| Email:&nbsp;<a href="mailto:ceogbogu@andrew.cmu.edu" style="color:rgb(17,85,204)" target="_blank">memmy@andrew.cmu.edu</a></span></p></div></div></div>
+`;
+
+// Add Custom Menu
+function onOpen() {
+  SpreadsheetApp.getUi()
+    .createMenu("Treasury")
+    .addItem("Generate All Receipts", "generateReceipts")
+    .addSeparator()
+    .addItem("Generate Receipt for Selected Row", "generateSelectedReceipt")
+    .addSeparator()
+    .addItem("Send Emails for Selected Rows", "sendSelectedEmails")
+    .addSeparator()
+    .addItem("Send Reminder Emails for Selected Rows", "RemindSelectedEmails")
+    .addSeparator()
+    .addItem("Clear Receipt Links", "clearReceiptLinks")
+    .addToUi();
+}
+
+// Generate Receipt for Selected Row
+function generateSelectedReceipt() {
+  const templateId = "1_7kNTnqfF23b1E6yeipnhKlzqzNg7b18_l2rqEXEUSA";
+  const folderId = "121fnnf93cwhcfMGwnkpHRrHEOHB5OZQm";
+
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
+  const range = sheet.getActiveRange();
+  const folder = DriveApp.getFolderById(folderId);
+  const ui = SpreadsheetApp.getUi();
+
+  const startRow = range.getRow();
+  const numRows = range.getNumRows();
+  const lastColumn = sheet.getLastColumn();
+
+  let rowsToProcess = [];
+
+  for (let r = 0; r < numRows; r++) {
+    const row = startRow + r;
+    if (row === 1) continue; 
+
+    // UPDATE: Now looking at Column 13 (M)
+    const receiptLink = sheet.getRange(row, 13).getValue(); 
+    if (!receiptLink) {
+      rowsToProcess.push(row);
+    }
+  }
+
+  if (rowsToProcess.length === 0) {
+    ui.alert("No new receipts to generate.");
+    return;
+  }
+
+  let total = rowsToProcess.length;
+  let count = 0;
+
+  for (let row of rowsToProcess) {
+    count++;
+    SpreadsheetApp.getActiveSpreadsheet().toast(`Generating receipt ${count} of ${total}...`, "Treasury System", 3);
+
+    const data = sheet.getRange(row, 1, 1, lastColumn).getValues()[0];
+    const invNo = data[1];
+    const datePaid = data[2];
+    const name = data[3];
+    const amount = data[8];
+
+    const copy = DriveApp.getFileById(templateId).makeCopy(`Receipt_${invNo}_${name}`, folder);
+    const presentation = SlidesApp.openById(copy.getId());
+    const slides = presentation.getSlides();
+
+    slides.forEach(slide => {
+      slide.replaceAllText("[Names]", name);
+      slide.replaceAllText("[InvoiceNo]", invNo);
+      slide.replaceAllText("[Date]", formatDate(datePaid));
+      slide.replaceAllText("[Amount]", amount.toLocaleString());
+    });
+
+    presentation.saveAndClose();
+    const pdf = copy.getBlob().getAs("application/pdf");
+    const pdfFile = folder.createFile(pdf);
+    pdfFile.setName(`Receipt_${invNo}_${name}.pdf`);
+
+    // UPDATE: Now writing to Column 13 (M)
+    sheet.getRange(row, 13).setValue(pdfFile.getUrl()); 
+
+    DriveApp.getFileById(copy.getId()).setTrashed(true);
+  }
+  SpreadsheetApp.getActiveSpreadsheet().toast(`✅ ${total} receipt(s) generated!`, "Treasury System", 5);
+}
+
+// Optional: Clear All Receipt Links
+function clearReceiptLinks() {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
+  const lastRow = sheet.getLastRow();
+
+  sheet.getRange(2, 13, lastRow - 1).clearContent(); // Column M
+
+  SpreadsheetApp.getUi().alert("All receipt links cleared.");
+}
+
+//Generate Receipts
+function generateReceipts() {
+  const templateId = "1_YhrHLjYEZIn7x32-I7O0uPOLekIGoI151Nar_xp4vs";
+  const folderId = "13nspWhLvoMWMqGq22gtBcR-qMAzsCVNz";
+
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
+  const data = sheet.getDataRange().getValues();
+  const folder = DriveApp.getFolderById(folderId);
+
+  for (let i = 1; i < data.length; i++) {
+    const invNo = data[i][1];      
+    const datePaid = data[i][2];   
+    const name = data[i][3];       
+    const amount = data[i][8];     
+    
+    // UPDATE: index 12 is Column M
+    const receiptLinkCell = 12;    
+
+    if (data[i][receiptLinkCell]) continue;
+
+    const copy = DriveApp.getFileById(templateId).makeCopy(`Receipt_${invNo}_${name}`, folder);
+    const presentation = SlidesApp.openById(copy.getId());
+    const slides = presentation.getSlides();
+
+    slides.forEach(slide => {
+      slide.replaceAllText("[Names]", name);
+      slide.replaceAllText("[InvoiceNo]", invNo);
+      slide.replaceAllText("[Date]", formatDate(datePaid));
+      slide.replaceAllText("[Amount]", amount.toLocaleString());
+    });
+
+    presentation.saveAndClose();
+    const pdf = copy.getBlob().getAs("application/pdf");
+    const pdfFile = folder.createFile(pdf);
+    pdfFile.setName(`Receipt_${invNo}_${name}.pdf`);
+
+    // UPDATE: Writes to Column M (receiptLinkCell + 1)
+    sheet.getRange(i + 1, receiptLinkCell + 1).setValue(pdfFile.getUrl());
+
+    DriveApp.getFileById(copy.getId()).setTrashed(true);
+  }
+  SpreadsheetApp.getUi().alert("Receipts Generated Successfully!");
+}
+
+
+// Format date nicely
+function formatDate(date) {
+  return Utilities.formatDate(new Date(date), Session.getScriptTimeZone(), "dd-MM-yyyy");
+}
+
+// Sending E-mails
+function sendSelectedEmails() {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
+  const range = sheet.getActiveRange();
+  const startRow = range.getRow();
+  const numRows = range.getNumRows();
+  const lastColumn = sheet.getLastColumn();
+
+  let sent = 0;
+  let skipped = 0;
+
+  SpreadsheetApp.getActiveSpreadsheet()
+    .toast(`Preparing to send ${numRows} email(s)...`, "Treasury", 5);
+
+  for (let r = 0; r < numRows; r++) {
+    const row = startRow + r;
+    if (row === 1) continue; // Skip header
+
+    const data = sheet.getRange(row, 1, 1, lastColumn).getValues()[0];
+
+    // --- MAPPING (Adjusted for your column shift) ---
+    const fullName    = data[3];  // Col D
+    const rawDate     = data[2];  // Col C
+    const rawAmount   = data[8];  // Col I (Total Amount)
+    const email       = data[11]; // Col L (Emails) - UPDATED
+    const receiptLink = data[12]; // Col M (Receipt_Links) - UPDATED
+    const sentColumn  = 10;       // Col J (Receipt_sent) - UPDATED
+
+    // 1. Safety Check: Skip if missing email or link
+    if (!receiptLink || !email) {
+      skipped++;
+      continue;
+    }
+
+    // 2. Safety Check: Skip if already sent
+    if (sheet.getRange(row, sentColumn).getValue() === "✅Sent") {
+      skipped++;
+      continue;
+    }
+
+    // 3. Formatting Logic (Prevents the "formattedAmount" error)
+    const firstName = fullName ? fullName.split(" ")[0] : "Student";
+    
+    // Ensure amount is a number before formatting
+    const formattedAmount = (typeof rawAmount === 'number') 
+      ? rawAmount.toLocaleString() + " RWF" 
+      : "the specified amount";
+
+    // Ensure date is valid before formatting
+    let formattedDate;
+    try {
+      formattedDate = rawDate ? formatDate(rawDate) : "[Date]";
+    } catch (e) {
+      formattedDate = "[Date]";
+    }
+
+    const subject = "Official Receipt – Fall Semester Contribution";
+
+    const htmlBody = `
+      <p>Dear ${firstName},</p>
+      <p>I hope you are doing well.</p>
+      <p>
+      Thank you for your community contribution toward the 
+      <b>CMU Africa Students Guild Fall Semester (August–December 2026)</b>. We truly appreciate your support and commitment to strengthening our community.
+      </p>
+      <p>
+      Please find attached your <b>official receipt</b> acknowledging your payment of 
+      <b>${formattedAmount}</b>, received on 
+      <b>${formattedDate}</b> via Mobile Money. Kindly keep this receipt for your personal records.
+      </p>
+      <p>
+      Should you have any questions or require clarification regarding your contribution, feel free to reach out.
+      </p>
+      <p>
+      Once again, thank you for your support and cooperation.
+      </p>
+      <p>Warm regards,</p>
+      ${EMAIL_SIGNATURE}
+    `;
+
+    try {
+      // Extract File ID from the Drive Link
+      const fileIdMatch = receiptLink.match(/[-\w]{25,}/);
+      if (!fileIdMatch) throw new Error("Invalid File ID");
+      
+      const file = DriveApp.getFileById(fileIdMatch[0]);
+
+      GmailApp.sendEmail(email, subject, "Your email client does not support HTML.", {
+        htmlBody: htmlBody,
+        attachments: [file.getBlob()]
+      });
+
+      // --- ADD THIS LINE BELOW ---
+      sent++; 
+      // ----------------------------
+
+      // --- INCREMENT FROM CELL ABOVE IN COLUMN K ---
+      const serialColumn = 11; // Column K
+      const valueAbove = sheet.getRange(row - 1, serialColumn).getValue();
+      const newSerial = (typeof valueAbove === 'number') ? valueAbove + 1 : 1;
+
+      sheet.getRange(row, serialColumn).setValue(newSerial);
+
+      // Mark as Sent in Column J
+      sheet.getRange(row, sentColumn).setValue("✅Sent");
+
+      // Now this toast will show the correct count
+      SpreadsheetApp.getActiveSpreadsheet()
+        .toast(`Sending ${sent} of ${numRows}...`, "Treasury", 3);
+        
+    } catch (err) {
+      console.log("Error sending row " + row + ": " + err.message);
+      skipped++;
+    }
+  }
+
+  SpreadsheetApp.getActiveSpreadsheet()
+    .toast(`✅ Done! ${sent} sent, ${skipped} skipped.`, "Treasury", 7);
+}

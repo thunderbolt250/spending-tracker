@@ -5,7 +5,18 @@
 
     <uses-permission android:name="android.permission.RECEIVE_SMS" />
     <uses-permission android:name="android.permission.READ_SMS" />
+    <!-- Tells which SIM an M-Money SMS arrived on -->
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- Share with PC (local network) and Google Sheet sync -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 
     <application
         android:name=".SpendingApp"
@@ -26,7 +37,7 @@
             </intent-filter>
         </activity>
 
-        <!-- Captures M-Money payment/transfer SMS as they arrive -->
+        <!-- Captures M-Money payment/transfer/received SMS as they arrive -->
         <receiver
             android:name=".sms.SmsReceiver"
             android:exported="true"
@@ -35,5 +46,15 @@
                 <action android:name="android.provider.Telephony.SMS_RECEIVED" />
             </intent-filter>
         </receiver>
+
+        <!-- Serves records to the Windows companion app while "Share with PC" is on -->
+        <service
+            android:name=".pc.PcShareService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Serves the user's own transaction records to their PC on the local network" />
+        </service>
     </application>
 </manifest>

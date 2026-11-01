@@ -56,6 +56,7 @@ private val tabs = listOf(
 val smsPermissions: Array<String> = buildList {
     add(Manifest.permission.RECEIVE_SMS)
     add(Manifest.permission.READ_SMS)
+    add(Manifest.permission.READ_PHONE_STATE)
     if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
 }.toTypedArray()
 
@@ -69,13 +70,15 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
     }
 
     LaunchedEffect(Unit) {
-        if (!vm.hasSmsPermission()) permissionLauncher.launch(smsPermissions)
+        if (!vm.hasSmsPermission() || !vm.hasPhonePermission()) permissionLauncher.launch(smsPermissions)
     }
     LaunchedEffect(Unit) { vm.messages.collect { snackbar.showSnackbar(it) } }
 
     // Each time the app is opened, pick up any M-Money SMS the background receiver may have missed.
     LifecycleResumeEffect(Unit) {
         vm.catchUp()
+        vm.resumePcShare()
+        vm.refreshSheetStatus()
         onPauseOrDispose { }
     }
 

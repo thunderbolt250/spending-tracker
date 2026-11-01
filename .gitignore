@@ -49,3 +49,12 @@ google-services.json
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# PC companion app build output
+pc-app/build/
+pc-app/dist/
+pc-app/dist-new/
+__pycache__/
+
+# Paste-ready copy of MomoSync.gs with the live sheet token in it
+pc-app/google sheet structure/MomoSync update.txt

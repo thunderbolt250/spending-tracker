@@ -1,0 +1,113 @@
+function RemindSelectedEmails() {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
+  const range = sheet.getActiveRange();
+  const startRow = range.getRow();
+  const numRows = range.getNumRows();
+  const lastColumn = sheet.getLastColumn();
+
+  let sent = 0;
+  let skipped = 0;
+
+  SpreadsheetApp.getActiveSpreadsheet()
+    .toast(`Preparing to send ${numRows} reminder email(s)...`, "Treasury", 5);
+
+  for (let r = 0; r < numRows; r++) {
+    const row = startRow + r;
+    if (row === 1) continue;
+
+    const data = sheet.getRange(row, 1, 1, lastColumn).getValues()[0];
+
+    const fullName    = data[3];   // Col D
+    const rawAmount   = data[8];   // Col I (Amount Paid)
+    const email       = data[11];  // Col L
+    const receiptLink = data[12];  // Col M
+    const statusColumn = 10;       // Col J
+
+    if (!email) {
+      skipped++;
+      continue;
+    }
+
+    // Skip if already reminded
+    if (sheet.getRange(row, statusColumn).getValue() === "✅Reminded") {
+      skipped++;
+      continue;
+    }
+
+    const firstName = fullName ? fullName.split(" ")[0] : "Student";
+
+    const paidAmount = (typeof rawAmount === 'number') 
+      ? rawAmount.toLocaleString() + " RWF" 
+      : "the recorded amount";
+
+    const remaining = (typeof rawAmount === 'number')
+      ? (20000 - rawAmount).toLocaleString() + " RWF"
+      : "the remaining balance";
+
+    const subject = "Reminder: Outstanding Balance for Trip Participation";
+
+    const htmlBody = `
+      <p>Dear ${firstName},</p>
+
+      <p>I hope you are doing well.</p>
+
+      <p>
+      Thank you for your contribution of <b>${paidAmount}</b> toward the student community fund.
+      </p>
+
+      <p>
+      We would like to kindly remind you that the total required contribution for eligibility to attend the upcoming trip is <b>20,000 RWF</b>. Based on our records, you currently have a remaining balance of <b>${remaining}</b>.
+      </p>
+
+      <p>
+      We kindly ask that you either:
+      <br>• Complete the remaining payment as soon as possible, or
+      <br>• Confirm your commitment to clear the balance after the trip as soon as you are able.
+      </p>
+
+      <p>
+      Please note that final participation arrangements are being concluded, and it is important that all contributions are accounted for.
+      </p>
+
+      <p>
+      If you have any questions or believe there is a discrepancy, feel free to reach out.
+      </p>
+
+      <p>Thank you for your understanding and cooperation.</p>
+
+      <p>Warm regards,</p>
+      ${EMAIL_SIGNATURE}
+    `;
+
+    try {
+      let attachments = [];
+
+      if (receiptLink) {
+        const fileIdMatch = receiptLink.match(/[-\\w]{25,}/);
+        if (fileIdMatch) {
+          const file = DriveApp.getFileById(fileIdMatch[0]);
+          attachments.push(file.getBlob());
+        }
+      }
+
+      GmailApp.sendEmail(email, subject, "Your email client does not support HTML.", {
+        htmlBody: htmlBody,
+        attachments: attachments
+      });
+
+      sheet.getRange(row, statusColumn).setValue("✅Reminded");
+
+      sent++;
+
+      SpreadsheetApp.getActiveSpreadsheet()
+        .toast(`Sending ${sent} of ${numRows}...`, "Treasury", 3);
+
+    } catch (err) {
+      console.log("Error sending reminder for row " + row + ": " + err.message);
+      skipped++;
+    }
+  }
+
+  SpreadsheetApp.getActiveSpreadsheet()
+    .toast(`✅ Done! ${sent} reminded, ${skipped} skipped.`, "Treasury", 7);
+}
