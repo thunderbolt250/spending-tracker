@@ -37,6 +37,7 @@ BLUE = "#0A6CFF"
 BLUE_DARK = "#0046B8"
 GREEN = "#22C55E"
 RED = "#EF4444"
+AMBER = "#F59E0B"
 
 
 def set_icon(window):
@@ -212,6 +213,23 @@ def discover(timeout=2.5):
 
 # ---------------------------------------------------------------- helpers
 
+def balance_gaps(records):
+    """
+    key -> money that came in just before that record without an SMS of its own: its SMS balance is higher
+    than the previous SMS balance plus its own change. Uses every SMS of the account, money in and out.
+    """
+    gaps, prev = {}, None
+    for r in sorted((r for r in records if r.get("fromSms") and r.get("balanceAfter") is not None),
+                    key=lambda r: (r["timestamp"], r["key"])):
+        if prev is not None:
+            change = r["amount"] if r["income"] else -(r["amount"] + r.get("fee", 0))
+            gap = r["balanceAfter"] - (prev + change)
+            if gap > 0:
+                gaps[r["key"]] = gap
+        prev = r["balanceAfter"]
+    return gaps
+
+
 def money(n):
     return f"{int(n):,}"
 
@@ -342,6 +360,8 @@ class App:
         ("date", "Date", 140, "w"),
         ("name", "Name", 260, "w"),
         ("amount", "Amount", 100, "e"),
+        ("balance", "Balance", 110, "e"),
+        ("gap", "Missing SMS", 110, "e"),
         ("number", "Number", 120, "w"),
         ("message", "Sender message", 300, "w"),
         ("ftid", "FT Id", 120, "w"),
@@ -355,6 +375,7 @@ class App:
         self.device = ""
         self.accounts = []
         self.records = []
+        self.gaps = {}
         self.visible = []
         self.loading = False
         self.failures = 0
@@ -512,6 +533,7 @@ class App:
             self.tree.column(key, width=width, anchor=anchor, stretch=key in ("name", "message"))
         self.tree.tag_configure("copied", foreground="#5D6676")
         self.tree.tag_configure("expense", foreground="#F87171")
+        self.tree.tag_configure("gap", foreground=AMBER)
         vs = ttk.Scrollbar(frame, orient="vertical", command=self.tree.yview)
         self.tree.configure(yscrollcommand=vs.set)
         self.tree.pack(side="left", fill="both", expand=True)
@@ -624,6 +646,7 @@ class App:
             self.refresh()
             return
         self.records = records
+        self.gaps = balance_gaps(records)
         self.status.config(text=f"Connected to {self.device} ({self.phone.host}) • updated {datetime.now():%H:%M:%S}",
                            foreground=GREEN)
         self.apply_filters()
@@ -736,11 +759,16 @@ class App:
         for r in rows:
             copied = r["key"] in self.config.copied
             tags = ("copied",) if copied else (("expense",) if not r["income"] else ())
+            gap = self.gaps.get(r["key"])
+            if gap:
+                tags += ("gap",)
             self.tree.insert("", "end", iid=r["key"], tags=tags, values=(
                 "✓" if copied else "",
                 ms_to_dt(r["timestamp"]).strftime("%Y-%m-%d %H:%M"),
                 r["title"],
                 money(r["amount"] + r.get("fee", 0)),
+                money(r["balanceAfter"]) if r.get("balanceAfter") is not None else "",
+                f"+{money(gap)}" if gap else "",
                 r.get("phone", ""),
                 r.get("senderMessage", ""),
                 r.get("ftId", ""),

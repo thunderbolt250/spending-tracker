@@ -3,6 +3,7 @@ package com.emmy.spendingtracker.pc
 import android.content.Context
 import android.util.Log
 import com.emmy.spendingtracker.app
+import com.emmy.spendingtracker.data.TransactionEntity
 import com.emmy.spendingtracker.sms.MomoParser
 import com.emmy.spendingtracker.util.Fmt
 import com.emmy.spendingtracker.util.Prefs
@@ -35,6 +36,17 @@ object SheetSync {
 
     fun isValidUrl(url: String) = url.startsWith("https://script.google.com/") && url.contains("/exec")
 
+    /**
+     * How much more the balance in [t]'s SMS is than the previous SMS's balance plus [t]'s amount:
+     * above 0 means a payment arrived in between whose SMS never came. Below 0 is spending (or a missing
+     * spending SMS), and null means a balance is unknown.
+     */
+    fun balanceGap(t: TransactionEntity, prev: TransactionEntity?): Long? {
+        val now = t.balanceAfter ?: return null
+        val before = prev?.balanceAfter ?: return null
+        return now - (before + t.amount)
+    }
+
     suspend fun pendingCount(context: Context): Int {
         val p = Prefs(context)
         if (!isConfigured(p)) return 0
@@ -56,6 +68,7 @@ object SheetSync {
                     val rows = JSONArray()
                     batch.forEach { t ->
                         val parsed = t.rawSms?.let { MomoParser.parse(it) }
+                        val prev = repo.previousWithBalance(t)
                         rows.put(
                             JSONObject()
                                 .put("key", t.smsKey)
@@ -66,6 +79,9 @@ object SheetSync {
                                 .put("message", parsed?.senderMessage ?: "")
                                 .put("ftId", parsed?.ftId ?: "")
                                 .put("account", accountName)
+                                // Money that came in between the previous SMS and this one without an SMS of its own
+                                .put("gap", balanceGap(t, prev) ?: 0L)
+                                .put("prevDate", prev?.let { Fmt.local(it.timestamp).format(dateFmt) } ?: "")
                         )
                     }
                     val reply = post(p.sheetUrl, JSONObject().put("token", p.sheetToken).put("rows", rows))

@@ -9,6 +9,9 @@
 //  - money beyond what one student can still pay this semester goes into extra rows named
 //    "⚠ OTHER STUDENT – paid by ..." for you to rename
 //  - partial amounts (not a multiple of 5,000) and placeholder rows are highlighted for review
+//  - money whose SMS never arrived (the balance jumped more than the payment) goes into
+//    "⚠ UNKNOWN – missing MoMo SMS" rows just before the payment that revealed it; if that SMS turns
+//    up late, it fills the unknown row instead of being counted twice
 // Columns #, INV NO and Tot_Amount are left alone (they're pre-filled / formulas).
 // Every payment is logged in the hidden "_MoMoSync" tab, so nothing is ever added twice.
 // Every 5 minutes, receipts of new MoMo rows are made and emailed with the Treasury code
@@ -34,9 +37,11 @@ const MOMO = {
   REVIEW_COLOR: '#FCE8B2',
   COL: { NUM: 1, DATE: 3, NAME: 4, MONTH1: 5, SENT: 10, EMAIL: 12, LINK: 13 },
   EMAIL_DOMAIN: 'andrew.cmu.edu',
+  UNKNOWN: '⚠ UNKNOWN – missing MoMo SMS',
 };
 
 const MOMO_NOTE = 'Added from MoMo SMS';
+const MOMO_GAP_LINE = 'Missing between: ';
 
 function doPost(e) {
   let body;
@@ -179,8 +184,9 @@ function momoAddPayments_(payments) {
   const width = MOMO.COL.LINK;
   const lastRow = sheet.getLastRow();
   const data = lastRow > 1 ? sheet.getRange(2, 1, lastRow - 1, width).getValues() : [];
-  // Rows this script added carry its note; only the others count as typed in by hand.
-  const byScript = lastRow > 1 ? sheet.getRange(2, MOMO.COL.NAME, lastRow - 1, 1).getNotes().map(r => r[0].indexOf(MOMO_NOTE) === 0) : [];
+  // The name cells' notes: rows this script added carry its note; only the others count as typed in by hand.
+  const notes = lastRow > 1 ? sheet.getRange(2, MOMO.COL.NAME, lastRow - 1, 1).getNotes().map(r => r[0]) : [];
+  const byScript = (i) => String(notes[i] || '').indexOf(MOMO_NOTE) === 0;
 
   let added = 0;
   let skipped = 0;
@@ -196,7 +202,7 @@ function momoAddPayments_(payments) {
       return;
     }
     // Already typed in by hand (same student, same day)? The PC app also holds back payments marked as copied.
-    const existing = data.findIndex((r, i) => !byScript[i] &&
+    const existing = data.findIndex((r, i) => !byScript(i) &&
       momoSameDay_(r[MOMO.COL.DATE - 1], day, tz) && momoSameName_(r[MOMO.COL.NAME - 1], name));
     if (existing >= 0) {
       momoLog_(log, p, 'Already in sheet', String(existing + 2));
@@ -204,30 +210,50 @@ function momoAddPayments_(payments) {
       return;
     }
 
+    // The balance jumped by more than the previous SMS + this payment: money came in whose SMS never arrived.
+    const gap = Math.round(Number(p.gap) || 0);
+    if (gap > 0 && p.prevDate) {
+      const gapRows = momoGapEntries_(gap).map(entry => {
+        const row = momoNextRow_(sheet, data, day, tz);
+        momoPutRow_(sheet, data, notes, row, day, entry, '', momoGapNote_(p, gap));
+        return row;
+      });
+      momoLog_(log, { key: 'GAP:' + key, date: p.date, name: MOMO.UNKNOWN, amount: gap },
+        'Unknown: money without an SMS, found from the balance of ' + name + "'s SMS", gapRows.join(', '));
+      seen.add('GAP:' + key);
+    }
+
+    const entries = momoSplit_(data, name, amount, semesterStart);
     let email = momoFindEmail_(data, name);
     let lookup = null;
-    if (!email && momoSplit_(data, name, amount, semesterStart).some(en => !en.placeholder)) {
+    if (!email && entries.some(en => !en.placeholder)) {
       lookup = momoDirectoryLookup_(name);
       email = lookup.email;
     }
-    const rows = [];
-    momoSplit_(data, name, amount, semesterStart).forEach(entry => {
+
+    // A late SMS: fill the unknown row made for it earlier instead of counting the money twice
+    const unknown = momoUnknownRowsFor_(data, notes, String(p.date || ''));
+    const match = unknown.find(i => momoRowTotal_(data[i]) === amount);
+    if (match !== undefined && entries.length === 1 && !entries[0].placeholder) {
+      const row = match + 2;
+      momoPutRow_(sheet, data, notes, row, day, entries[0], email,
+        momoNote_(p, entries[0], lookup) + '\n\nArrived late: fills the unknown row made when its SMS was missing.');
+      momoLog_(log, p, 'Added (filled the unknown row)', String(row));
+      seen.add(key);
+      added++;
+      return;
+    }
+
+    const rows = entries.map(entry => {
       const row = momoNextRow_(sheet, data, day, tz);
-      const i = row - 2;
-      sheet.getRange(row, MOMO.COL.DATE, 1, 2 + MOMO.MONTHS)
-        .setValues([[day, entry.name].concat(entry.months.map(v => v || ''))]);
-      data[i][MOMO.COL.DATE - 1] = day;
-      data[i][MOMO.COL.NAME - 1] = entry.name;
-      entry.months.forEach((v, m) => { data[i][MOMO.COL.MONTH1 - 1 + m] = v || ''; });
-      if (!entry.placeholder && email) {
-        sheet.getRange(row, MOMO.COL.EMAIL).setValue(email);
-        data[i][MOMO.COL.EMAIL - 1] = email;
+      let note = momoNote_(p, entry, entry.placeholder ? null : lookup);
+      if (unknown.length && !entry.placeholder) {
+        note += '\n\nArrived late, while row ' + unknown.map(i => i + 2).join(', ') +
+          ' holds unknown money from that time - check whether it is this payment.';
+        entry.review = true;
       }
-      const nameCell = sheet.getRange(row, MOMO.COL.NAME);
-      nameCell.setNote(momoNote_(p, entry, entry.placeholder ? null : lookup));
-      byScript[i] = true;
-      if (entry.review) nameCell.setBackground(MOMO.REVIEW_COLOR);
-      rows.push(row);
+      momoPutRow_(sheet, data, notes, row, day, entry, entry.placeholder ? '' : email, note);
+      return row;
     });
     momoLog_(log, p, 'Added', rows.join(', '));
     seen.add(key);
@@ -271,6 +297,66 @@ function momoSplit_(data, name, amount, semesterStart) {
     entries.push(other);
   }
   return entries;
+}
+
+/** Writes one entry into [row]: date, name, months, email (if any), the note and the review colour. */
+function momoPutRow_(sheet, data, notes, row, day, entry, email, note) {
+  const i = row - 2;
+  sheet.getRange(row, MOMO.COL.DATE, 1, 2 + MOMO.MONTHS)
+    .setValues([[day, entry.name].concat(entry.months.map(v => v || ''))]);
+  data[i][MOMO.COL.DATE - 1] = day;
+  data[i][MOMO.COL.NAME - 1] = entry.name;
+  entry.months.forEach((v, m) => { data[i][MOMO.COL.MONTH1 - 1 + m] = v || ''; });
+  sheet.getRange(row, MOMO.COL.EMAIL).setValue(email || '');
+  data[i][MOMO.COL.EMAIL - 1] = email || '';
+  const nameCell = sheet.getRange(row, MOMO.COL.NAME);
+  nameCell.setNote(note);
+  notes[i] = note;
+  nameCell.setBackground(entry.review ? MOMO.REVIEW_COLOR : null);
+}
+
+/** A gap is split like an overpayment: rows of up to 20,000 (4 x 5,000), the rest in a last row. */
+function momoGapEntries_(gap) {
+  const entries = [];
+  let left = gap;
+  while (left > 0) {
+    const entry = { name: MOMO.UNKNOWN, months: new Array(MOMO.MONTHS).fill(0), placeholder: true, review: true };
+    for (let m = 0; m < MOMO.MONTHS && left > 0; m++) {
+      const v = Math.min(MOMO.CHUNK, left);
+      entry.months[m] = v;
+      left -= v;
+    }
+    entries.push(entry);
+  }
+  return entries;
+}
+
+function momoGapNote_(p, gap) {
+  return [MOMO_NOTE,
+    'Money received without an SMS: ' + gap.toLocaleString() + ' RWF in total.',
+    'The balance in the SMS of ' + p.name + ' (' + Number(p.amount).toLocaleString() + ' RWF) was that much',
+    'higher than the previous SMS balance plus this payment.',
+    MOMO_GAP_LINE + p.prevDate + ' and ' + p.date,
+    '', 'Find the payer in the MTN statement, then replace this name, add the email and clear the orange.',
+  ].join('\n');
+}
+
+/** Unknown rows still waiting for a payer whose missing time window contains [date] ("yyyy-MM-dd HH:mm:ss"). */
+function momoUnknownRowsFor_(data, notes, date) {
+  const out = [];
+  if (!date) return out;
+  data.forEach((r, i) => {
+    if (String(r[MOMO.COL.NAME - 1]).indexOf(MOMO.UNKNOWN) !== 0) return;
+    const m = new RegExp(MOMO_GAP_LINE + '(.+?) and (.+)$', 'm').exec(String(notes[i] || ''));
+    if (m && date > m[1] && date < m[2]) out.push(i); // strictly between: not the payment that revealed it
+  });
+  return out;
+}
+
+function momoRowTotal_(r) {
+  let total = 0;
+  for (let m = 0; m < MOMO.MONTHS; m++) total += Number(r[MOMO.COL.MONTH1 - 1 + m]) || 0;
+  return total;
 }
 
 /** Row for the next record: after the last named row, skipping one row when the month changes. */

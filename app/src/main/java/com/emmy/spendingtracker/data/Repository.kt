@@ -30,6 +30,7 @@ class Repository(private val db: AppDatabase) {
     suspend fun pendingForSheet(accountId: Long, since: Long, limit: Int) = db.transactions().pendingForSheet(accountId, since, limit)
     suspend fun countPendingForSheet(accountId: Long, since: Long) = db.transactions().countPendingForSheet(accountId, since)
     suspend fun markSheetSynced(ids: List<Long>) = db.transactions().markSheetSynced(ids)
+    suspend fun previousWithBalance(t: TransactionEntity) = db.transactions().previousWithBalance(t.accountId, t.timestamp, t.id)
 
     suspend fun saveCategory(c: CategoryEntity) {
         if (c.id == 0L) db.categories().insert(c) else db.categories().update(c)

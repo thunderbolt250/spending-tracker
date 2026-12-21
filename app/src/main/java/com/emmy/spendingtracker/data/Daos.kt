@@ -35,6 +35,16 @@ interface TransactionDao {
     @Query("UPDATE transactions SET sheetSynced = 1 WHERE id IN (:ids)")
     suspend fun markSheetSynced(ids: List<Long>)
 
+    /**
+     * The M-Money SMS just before [timestamp] (ties broken by [id]) on [accountId] that states a balance.
+     * Deleted records count too: the balance in their SMS is still real.
+     */
+    @Query(
+        "SELECT * FROM transactions WHERE accountId = :accountId AND smsKey IS NOT NULL AND balanceAfter IS NOT NULL " +
+            "AND (timestamp < :timestamp OR (timestamp = :timestamp AND id < :id)) ORDER BY timestamp DESC, id DESC LIMIT 1"
+    )
+    suspend fun previousWithBalance(accountId: Long, timestamp: Long, id: Long): TransactionEntity?
+
     @Insert
     suspend fun insert(t: TransactionEntity): Long
 
